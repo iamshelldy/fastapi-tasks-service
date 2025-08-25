@@ -1,18 +1,21 @@
+import logging
 import logging.config
 import os
 from enum import Enum
 from pathlib import Path
 
-from pydantic import SecretStr
+from pydantic import SecretStr, ConfigDict
 from pydantic_settings import BaseSettings
 
 from app.tasks.enums import LoggingLevel
 
 
+logger = logging.getLogger(__name__)
+
+
 class Settings(BaseSettings):
     """
     Application settings loaded from environment variables or .env file.
-    Also, automatically generates .env file if it does not exist.
 
     Attributes:
         DB_HOST (str): Database host, default "localhost".
@@ -34,8 +37,9 @@ class Settings(BaseSettings):
     PAGINATION_LIMIT: int = 100
     LOGGING_LEVEL: LoggingLevel = LoggingLevel.DEBUG
 
-    class Config:
-        env_file = Path(__file__).parents[1] / ".env"
+    model_config = ConfigDict(
+        env_file=str(Path(__file__).parents[1] / ".env")
+    )
 
     @classmethod
     def generate_env_file(cls):
@@ -45,13 +49,8 @@ class Settings(BaseSettings):
                 lines.append(f"{field_name}={field.default.value}")
             else:
                 lines.append(f"{field_name}={field.default}")
-        with open(cls.Config.env_file, "w") as f:
+        with open(cls.model_config["env_file"], "w") as f:
             f.write("\n".join(lines))
-
-    def __init__(self, **kwargs):
-        if not os.path.exists(self.Config.env_file):
-            self.generate_env_file()
-        super().__init__(**kwargs)
 
 
 SETTINGS = Settings()
@@ -98,3 +97,21 @@ LOGGING_CONFIG = {
 
 def setup_logging():
     logging.config.dictConfig(LOGGING_CONFIG)
+
+
+def generate_config_file_if_does_not_exists() -> None:
+    """
+    Generates .env config file if it doesn't exist
+    and the app is not running in Docker.
+    """
+
+    if os.environ.get("RUN_DOCKER", "false") == "true":
+        return
+
+    env_path = Settings.model_config["env_file"]
+
+    if not os.path.exists(env_path):
+        Settings.generate_env_file()
+        logger.info(f".env file created at {env_path}")
+    else:
+        logger.info(f".env file already exists at {env_path}")

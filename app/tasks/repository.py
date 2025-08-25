@@ -20,9 +20,15 @@ class TaskRepository:
         self.__session = session
 
     async def create(
-            self, title: str, description: str, status: TaskStatus
+            self, title: str, description: str, status: TaskStatus,
+            id: UUID | None = None,
     ) -> Task:
-        task = Task(title=title, description=description, status=status)
+        if id is None:
+            task = Task(title=title, description=description, status=status)
+        else:
+            task = Task(
+                title=title, description=description, status=status, id=id
+            )
         self.__session.add(task)
         await self.__session.flush()
         return task
