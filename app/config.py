@@ -1,8 +1,12 @@
+import logging.config
 import os
+from enum import Enum
 from pathlib import Path
 
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings
+
+from app.tasks.enums import LoggingLevel
 
 
 class Settings(BaseSettings):
@@ -27,6 +31,8 @@ class Settings(BaseSettings):
     DB_NAME: str = "db"
     DB_USER: str = "user"
     DB_PASSWORD: SecretStr = "password"
+    PAGINATION_LIMIT: int = 100
+    LOGGING_LEVEL: LoggingLevel = LoggingLevel.DEBUG
 
     class Config:
         env_file = Path(__file__).parents[1] / ".env"
@@ -35,8 +41,10 @@ class Settings(BaseSettings):
     def generate_env_file(cls):
         lines = []
         for field_name, field in cls.model_fields.items():
-            default = field.default
-            lines.append(f"{field_name}={default}")
+            if isinstance(field.default, Enum):
+                lines.append(f"{field_name}={field.default.value}")
+            else:
+                lines.append(f"{field_name}={field.default}")
         with open(cls.Config.env_file, "w") as f:
             f.write("\n".join(lines))
 
@@ -63,3 +71,30 @@ def get_db_url() -> str:
         f"{SETTINGS.DB_PASSWORD.get_secret_value()}@"
         f"{SETTINGS.DB_HOST}:{SETTINGS.DB_PORT}/{SETTINGS.DB_NAME}"
     )
+
+
+LOGGING_CONFIG = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        'default': {
+            '()': 'uvicorn.logging.DefaultFormatter',
+            'fmt': '%(levelprefix)s %(message)s',
+            'use_colors': None
+        },
+    },
+    "handlers": {
+        "default": {
+            "class": "logging.StreamHandler",
+            "formatter": "default",
+        },
+    },
+    "root": {
+        "level": SETTINGS.LOGGING_LEVEL.value,
+        "handlers": ["default"],
+    },
+}
+
+
+def setup_logging():
+    logging.config.dictConfig(LOGGING_CONFIG)
